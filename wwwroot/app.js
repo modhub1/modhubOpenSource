@@ -20,6 +20,7 @@ const state = {
     unavailableMessage: "",
     followingUnavailable: "",
     notificationsUnavailable: "",
+    update: null,
     userVote: null,
     userLiked: false,
     userFavorited: false
@@ -50,6 +51,7 @@ async function init() {
     renderGameStatus();
     await initSupabase();
     await loadInstalled();
+    await checkForUpdate();
 }
 
 function wireEvents() {
@@ -148,9 +150,16 @@ function wireEvents() {
     $("#authForm").addEventListener("submit", event => event.preventDefault());
     $("#confirmCancelButton").addEventListener("click", () => resolveConfirm(false));
     $("#confirmAcceptButton").addEventListener("click", () => resolveConfirm(true));
+    $("#updateLaterButton").addEventListener("click", () => showUpdate(false));
+    $("#updateNowButton").addEventListener("click", installUpdate);
     $("#confirmModal").addEventListener("click", event => {
         if (event.target === $("#confirmModal")) {
             resolveConfirm(false);
+        }
+    });
+    $("#updateModal").addEventListener("click", event => {
+        if (event.target === $("#updateModal")) {
+            showUpdate(false);
         }
     });
     $("#confirmModal").addEventListener("keydown", event => {
@@ -347,7 +356,15 @@ function host(type, payload = {}) {
 
 function mockHost(type) {
     if (type === "app.ready") {
-        return { config: {}, game: { gameFound: false, hasBepInEx: false, pluginsPath: "", loaderFolderName: "BepInEx" } };
+        return { config: { version: "2.0.1" }, game: { gameFound: false, hasBepInEx: false, pluginsPath: "", loaderFolderName: "BepInEx" } };
+    }
+
+    if (type === "app.updateCheck") {
+        return { currentVersion: "2.0.1", latestVersion: "2.0.1", outdated: false, available: true };
+    }
+
+    if (type === "app.updateInstall") {
+        return { restarting: true };
     }
 
     if (type === "mods.getInstalled") {
@@ -381,6 +398,47 @@ function handleHostEvent(message) {
 
     if (message.type === "auth:callback") {
         finishAuthFromCallback(message.payload);
+    }
+}
+
+async function checkForUpdate() {
+    try {
+        state.update = await host("app.updateCheck");
+        if (state.update?.outdated) {
+            showUpdate(true);
+        }
+    } catch (error) {
+        console.warn(error);
+    }
+}
+
+function showUpdate(show) {
+    $("#updateModal").classList.toggle("hidden", !show);
+    $("#updateModal").setAttribute("aria-hidden", show ? "false" : "true");
+
+    if (!show || !state.update) {
+        return;
+    }
+
+    $("#updateMessage").textContent = `You have ModHub ${state.update.currentVersion}. Version ${state.update.latestVersion} is ready.`;
+    $("#updateStatus").textContent = "Update now to install it and restart ModHub.";
+    $("#updateNowButton").disabled = false;
+    $("#updateLaterButton").disabled = false;
+}
+
+async function installUpdate() {
+    $("#updateNowButton").disabled = true;
+    $("#updateLaterButton").disabled = true;
+    $("#updateStatus").textContent = "Downloading update...";
+
+    try {
+        await host("app.updateInstall");
+        $("#updateStatus").textContent = "Installing update. ModHub will restart.";
+    } catch (error) {
+        $("#updateNowButton").disabled = false;
+        $("#updateLaterButton").disabled = false;
+        $("#updateStatus").textContent = error?.message || "Update failed.";
+        showError(error);
     }
 }
 

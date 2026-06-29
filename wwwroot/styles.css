@@ -1269,7 +1269,8 @@ label span {
     background: #101010;
 }
 
-.confirm-card {
+.confirm-card,
+.update-card {
     width: min(440px, calc(100vw - 32px));
     display: grid;
     grid-template-columns: auto 1fr;
@@ -1281,7 +1282,8 @@ label span {
     box-shadow: 0 26px 80px rgb(0 0 0 / 45%);
 }
 
-.confirm-icon {
+.confirm-icon,
+.update-icon {
     width: 42px;
     height: 42px;
     display: inline-flex;
@@ -1293,22 +1295,32 @@ label span {
     color: #ffb3b1;
 }
 
-.confirm-copy {
+.update-icon {
+    border-color: #17576a;
+    background: #0d232b;
+    color: #83e6ff;
+}
+
+.confirm-copy,
+.update-copy {
     display: grid;
     gap: 6px;
     min-width: 0;
 }
 
-.confirm-copy p {
+.confirm-copy p,
+.update-copy p {
     line-height: 1.45;
 }
 
-.confirm-actions {
+.confirm-actions,
+.update-actions {
     grid-column: 1 / -1;
     justify-content: flex-end;
 }
 
-.confirm-actions button {
+.confirm-actions button,
+.update-actions button {
     min-width: 96px;
 }
 

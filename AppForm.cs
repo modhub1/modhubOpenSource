@@ -9,6 +9,12 @@ namespace ModHub;
 
 public sealed class AppForm : Form
 {
+    private const string VersionUrl = "https://raw.githubusercontent.com/modhub1/modhub1.github.io/refs/heads/main/version";
+    private const string DownloadUrlFile = "https://raw.githubusercontent.com/modhub1/modhub1.github.io/refs/heads/main/downloadURL";
+    private const string FallbackUpdateUrl = "https://www.dropbox.com/scl/fi/0cil594n0z6cqd34qch41/ModHub.exe?rlkey=f6lilad1tp083azhyb5o3qnfi&st=8jidgizn&dl=1";
+    private static readonly string AppVersion = CleanVersion(
+        typeof(AppForm).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? "0.0.0");
     private const int WmNcButtonDown = 0x00A1;
     private const int WmNcHitTest = 0x0084;
     private const int HtCaption = 0x0002;
@@ -237,6 +243,12 @@ public sealed class AppForm : Form
                     game = await GameStatusAsync()
                 };
 
+            case "app.updateCheck":
+                return await UpdateCheckAsync();
+
+            case "app.updateInstall":
+                return await UpdateAsync();
+
             case "window.drag":
                 Drag();
                 return null;
@@ -302,11 +314,190 @@ public sealed class AppForm : Form
             supabaseAnonKey = _cfg.SupabaseAnonKey,
             authCallbackUrl = _auth.Url,
             authCallbackAvailable = _auth.Ready,
+            version = AppVersion,
             gorillaTagPath = _cfg.GorillaTagPath,
             hasSupabaseConfig = HasCloud(),
             firstRunBepInExPrompted = _cfg.FirstRunBepInExPrompted,
             settingsPath = _set.CfgPath
         };
+    }
+
+    private static async Task<object> UpdateCheckAsync()
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+            var latest = CleanVersion(await client.GetStringAsync(VersionUrl));
+            var updateUrl = await ReadUpdateUrlAsync(client);
+            var outdated = IsNewer(latest, AppVersion);
+            return new
+            {
+                currentVersion = AppVersion,
+                latestVersion = latest,
+                outdated,
+                versionUrl = VersionUrl,
+                downloadUrlFile = DownloadUrlFile,
+                updateUrl,
+                available = true
+            };
+        }
+        catch
+        {
+            return new
+            {
+                currentVersion = AppVersion,
+                latestVersion = AppVersion,
+                outdated = false,
+                versionUrl = VersionUrl,
+                downloadUrlFile = DownloadUrlFile,
+                updateUrl = FallbackUpdateUrl,
+                available = false
+            };
+        }
+    }
+
+    private async Task<object> UpdateAsync()
+    {
+        var check = await UpdateCheckAsync();
+        var json = JsonSerializer.Serialize(check, Json);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("outdated", out var outdated) || !outdated.GetBoolean())
+        {
+            return new { restarting = false, message = "ModHub is already up to date." };
+        }
+
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+        {
+            throw new InvalidOperationException("ModHub could not find its own EXE path.");
+        }
+
+        var tempExe = Path.Combine(Path.GetTempPath(), $"ModHub-update-{Guid.NewGuid():N}.exe");
+        await DownloadUpdateAsync(tempExe);
+
+        if (new FileInfo(tempExe).Length < 1024 * 1024)
+        {
+            File.Delete(tempExe);
+            throw new InvalidOperationException("The downloaded update was not a valid ModHub EXE.");
+        }
+
+        StartUpdater(tempExe, exe);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(700);
+            if (!IsDisposed)
+            {
+                BeginInvoke(Close);
+            }
+        });
+
+        return new { restarting = true, message = "Installing update. ModHub will restart." };
+    }
+
+    private static void StartUpdater(string tempExe, string targetExe)
+    {
+        var pid = Environment.ProcessId;
+        var script = Path.Combine(Path.GetTempPath(), $"ModHub-updater-{Guid.NewGuid():N}.cmd");
+        File.WriteAllText(script, $"""
+@echo off
+setlocal
+set "PID={pid}"
+set "SRC={tempExe}"
+set "DST={targetExe}"
+:wait
+tasklist /fi "PID eq %PID%" | find "%PID%" >nul
+if not errorlevel 1 (
+    timeout /t 1 /nobreak >nul
+    goto wait
+)
+copy /y "%SRC%" "%DST%" >nul
+if errorlevel 1 (
+    start "" "%DST%"
+    exit /b 1
+)
+start "" "%DST%"
+del "%SRC%" >nul 2>nul
+(goto) 2>nul & del "%~f0"
+""");
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = script,
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        });
+    }
+
+    private static async Task DownloadUpdateAsync(string tempExe)
+    {
+        Exception? lastError = null;
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(4) };
+        var updateUrl = await ReadUpdateUrlAsync(client);
+        string[] urls = updateUrl.Equals(FallbackUpdateUrl, StringComparison.OrdinalIgnoreCase)
+            ? [updateUrl]
+            : new[] { updateUrl, FallbackUpdateUrl };
+
+        foreach (var url in urls)
+        {
+            try
+            {
+                await using var input = await client.GetStreamAsync(url);
+                await using var output = File.Create(tempExe);
+                await input.CopyToAsync(output);
+                return;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                try
+                {
+                    if (File.Exists(tempExe))
+                    {
+                        File.Delete(tempExe);
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        throw new InvalidOperationException("Could not download the ModHub update.", lastError);
+    }
+
+    private static async Task<string> ReadUpdateUrlAsync(HttpClient client)
+    {
+        try
+        {
+            var value = (await client.GetStringAsync(DownloadUrlFile)).Trim().Trim('"', '\'');
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                return uri.ToString();
+            }
+        }
+        catch
+        {
+        }
+
+        return FallbackUpdateUrl;
+    }
+
+    private static string CleanVersion(string value)
+    {
+        return value.Trim().Trim('"', '\'').TrimStart('v', 'V').Split('+')[0].Trim();
+    }
+
+    private static bool IsNewer(string latest, string current)
+    {
+        if (Version.TryParse(CleanVersion(latest), out var latestVersion)
+            && Version.TryParse(CleanVersion(current), out var currentVersion))
+        {
+            return latestVersion > currentVersion;
+        }
+
+        return string.Compare(CleanVersion(latest), CleanVersion(current), StringComparison.OrdinalIgnoreCase) > 0;
     }
 
     private void OnAuth(AuthTokens tokens)
