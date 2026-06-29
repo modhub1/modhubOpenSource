@@ -1,0 +1,12 @@
+bin/
+obj/
+artifacts/
+Release/
+GithubWebsite/
+tools/
+supabase/
+SQL/
+sql/
+.vs/
+*.user
+README.md

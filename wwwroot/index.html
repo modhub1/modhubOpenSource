@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ModHub</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script defer src="app.js"></script>
+</head>
+<body>
+    <header class="topbar" data-window-drag>
+        <div class="brand">
+            <img src="logo.png" alt="ModHub">
+        </div>
+
+        <nav class="nav-icons" aria-label="Main navigation">
+            <span class="nav-indicator" aria-hidden="true"></span>
+            <button class="nav-button active" data-view="discover" title="Discover" aria-label="Discover">
+                <i class="fa-solid fa-compass"></i>
+            </button>
+            <button class="nav-button" data-view="favorites" title="Favorites" aria-label="Favorites">
+                <i class="fa-solid fa-heart"></i>
+            </button>
+            <button class="nav-button" data-view="following" title="Following" aria-label="Following">
+                <i class="fa-solid fa-users"></i>
+            </button>
+            <button class="nav-button" data-view="notifications" title="Notifications" aria-label="Notifications">
+                <i class="fa-solid fa-bell"></i>
+                <span id="notificationDot" class="notification-dot hidden" aria-hidden="true"></span>
+            </button>
+            <button class="nav-button" data-view="installed" title="Installed mods" aria-label="Installed mods">
+                <i class="fa-solid fa-box-archive"></i>
+            </button>
+            <button class="nav-button" data-view="upload" title="Upload mod" aria-label="Upload mod">
+                <i class="fa-solid fa-cloud-arrow-up"></i>
+            </button>
+            <button class="nav-button" data-view="profile" title="Profile" aria-label="Profile">
+                <i class="fa-solid fa-user"></i>
+            </button>
+            <button class="nav-button" data-view="donations" title="Donations" aria-label="Donations">
+                <i class="fa-solid fa-hand-holding-dollar"></i>
+            </button>
+            <button class="nav-button" data-view="settings" title="Settings" aria-label="Settings">
+                <i class="fa-solid fa-gear"></i>
+            </button>
+        </nav>
+
+        <div class="top-actions">
+            <div class="account-wrap">
+                <button id="authButton" class="account-button" type="button">
+                    <span class="avatar mini"><i class="fa-solid fa-user"></i></span>
+                    <span>Login</span>
+                </button>
+                <div id="accountMenu" class="account-menu hidden">
+                    <button type="button" data-account-action="profile">
+                        <i class="fa-solid fa-user"></i>
+                        <span>Profile</span>
+                    </button>
+                    <button type="button" data-account-action="favorites">
+                        <i class="fa-solid fa-heart"></i>
+                        <span>Favorites</span>
+                    </button>
+                    <button type="button" data-account-action="following">
+                        <i class="fa-solid fa-users"></i>
+                        <span>Following</span>
+                    </button>
+                    <button type="button" data-account-action="notifications">
+                        <i class="fa-solid fa-bell"></i>
+                        <span>Notifications</span>
+                    </button>
+                    <button type="button" data-account-action="logout">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                        <span>Logout</span>
+                    </button>
+                    <button class="danger-text" type="button" data-account-action="deleteAccount">
+                        <i class="fa-solid fa-trash"></i>
+                        <span>Delete account</span>
+                    </button>
+                </div>
+            </div>
+            <button class="window-button" data-window="minimize" title="Minimize" aria-label="Minimize">
+                <i class="fa-solid fa-minus"></i>
+            </button>
+            <button class="window-button" data-window="maximize" title="Maximize" aria-label="Maximize">
+                <i class="fa-regular fa-square"></i>
+            </button>
+            <button class="window-button close" data-window="close" title="Close" aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="app-shell">
+        <section id="discoverView" class="view active">
+            <div class="section-header">
+                <div>
+                    <h1>Gorilla Tag Mods</h1>
+                    <p id="connectionStatus" class="muted">Connecting...</p>
+                </div>
+                <div class="toolbar">
+                    <label class="input-shell search-shell">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input id="searchInput" type="search" placeholder="Search mods, tags, creators">
+                    </label>
+                    <div class="select-wrap">
+                        <select id="categoryFilter" class="select-input" aria-label="Category">
+                            <option value="">All</option>
+                            <option value="Cosmetics">Cosmetics</option>
+                            <option value="Gameplay">Gameplay</option>
+                            <option value="Utility">Utility</option>
+                            <option value="pullmod">pullmod</option>
+                            <option value="PSA Mod">PSA Mod</option>
+                            <option value="pitgeo">pitgeo</option>
+                            <option value="Bypasser">Bypasser</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                    <div class="select-wrap">
+                        <select id="sortFilter" class="select-input" aria-label="Sort">
+                            <option value="newest">Newest</option>
+                            <option value="rating">Highest rated</option>
+                            <option value="downloads">Most downloads</option>
+                            <option value="likes">Most liked</option>
+                        </select>
+                    </div>
+                    <button id="refreshModsButton" class="icon-button" title="Refresh mods" aria-label="Refresh mods">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="modGrid" class="mod-grid"></div>
+        </section>
+
+        <section id="favoritesView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Favorites</h1>
+                    <p id="favoritesStatus" class="muted">Saved mods appear here.</p>
+                </div>
+                <button id="refreshFavoritesButton" class="icon-button" title="Refresh favorites" aria-label="Refresh favorites">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+            <div id="favoritesGrid" class="mod-grid"></div>
+        </section>
+
+        <section id="followingView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Following</h1>
+                    <p id="followingStatus" class="muted">Mods from creators you follow appear here.</p>
+                </div>
+                <button id="refreshFollowingButton" class="icon-button" title="Refresh following" aria-label="Refresh following">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+            <div id="followingCreators" class="creator-strip"></div>
+            <div id="followingGrid" class="mod-grid"></div>
+        </section>
+
+        <section id="notificationsView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Notifications</h1>
+                    <p id="notificationsStatus" class="muted">Recent activity appears here.</p>
+                </div>
+                <button id="refreshNotificationsButton" class="icon-button" title="Refresh notifications" aria-label="Refresh notifications">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+            <div id="notificationsList" class="notification-list"></div>
+        </section>
+
+        <section id="installedView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Installed</h1>
+                    <p id="installedStatus" class="muted">Scanning plugins...</p>
+                </div>
+                <div class="toolbar">
+                    <button id="launchGorillaTagButton" class="primary-button" type="button">
+                        <i class="fa-solid fa-play"></i>
+                        <span>Launch Gorilla Tag</span>
+                    </button>
+                    <button id="openPluginsButton" class="pill-button" type="button">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>Plugins</span>
+                    </button>
+                    <button id="refreshInstalledButton" class="icon-button" title="Refresh installed mods" aria-label="Refresh installed mods">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                </div>
+            </div>
+            <div id="installedGrid" class="mod-grid"></div>
+        </section>
+
+        <section id="uploadView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Upload</h1>
+                    <p class="muted">Share a gorilla tag mod</p>
+                </div>
+            </div>
+
+            <form id="uploadForm" class="form-panel">
+                <div class="form-grid">
+                    <label>
+                        <span>Name</span>
+                        <input id="uploadName" required maxlength="80" autocomplete="off">
+                    </label>
+                    <label>
+                        <span>Version</span>
+                        <input id="uploadVersion" required maxlength="32" placeholder="1.0.0" autocomplete="off">
+                    </label>
+                    <label>
+                        <span>Category</span>
+                        <div class="select-wrap">
+                            <select id="uploadCategory" required>
+                                <option value="Cosmetics">Cosmetics</option>
+                                <option value="Gameplay">Gameplay</option>
+                                <option value="Utility">Utility</option>
+                                <option value="pullmod">pullmod</option>
+                                <option value="PSA Mod">PSA Mod</option>
+                                <option value="pitgeo">pitgeo</option>
+                                <option value="Bypasser">Bypasser</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </label>
+                    <label>
+                        <span>Mod file</span>
+                        <input id="uploadFile" class="file-input" required type="file" accept=".dll,.zip">
+                    </label>
+                </div>
+                <label>
+                    <span>Tags</span>
+                    <input id="uploadTags" maxlength="120" placeholder="movement, cosmetics, camera">
+                </label>
+                <label>
+                    <span>Description</span>
+                    <textarea id="uploadDescription" required maxlength="1800" rows="7"></textarea>
+                </label>
+                <label>
+                    <span>Images or GIFs (1-10)</span>
+                    <input id="uploadImages" class="file-input" type="file" accept="image/*,.gif" multiple>
+                </label>
+                <div class="form-actions">
+                    <button id="uploadSubmitButton" class="primary-button" type="submit">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Upload</span>
+                    </button>
+                    <span id="uploadStatus" class="muted"></span>
+                </div>
+            </form>
+        </section>
+
+        <section id="profileView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1 id="profileTitle">Profile</h1>
+                    <p id="profileSubtitle" class="muted">Creator profile and posts.</p>
+                </div>
+                <button id="refreshProfileButton" class="icon-button" title="Refresh profile" aria-label="Refresh profile">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </button>
+            </div>
+
+            <div id="profileContent" class="profile-layout"></div>
+        </section>
+
+        <section id="donationsView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Donations</h1>
+                    <p class="muted">Support ModHub development with crypto.</p>
+                </div>
+            </div>
+
+            <div class="donation-grid">
+                <article class="donation-card">
+                    <div>
+                        <h2>Ethereum</h2>
+                        <p class="muted">ETH / ERC-20 compatible wallet</p>
+                    </div>
+                    <code>0x7d1d694F1Ee25AA59180Ba491a534eAd736DC897</code>
+                    <div class="form-actions">
+                        <button class="primary-button" type="button" data-copy="0x7d1d694F1Ee25AA59180Ba491a534eAd736DC897">
+                            <i class="fa-solid fa-copy"></i>
+                            <span>Copy</span>
+                        </button>
+                        <button class="pill-button" type="button" data-open-url="https://www.coinbase.com/send" data-copy-before="0x7d1d694F1Ee25AA59180Ba491a534eAd736DC897">
+                            <i class="fa-brands fa-ethereum"></i>
+                            <span>Open Coinbase</span>
+                        </button>
+                    </div>
+                </article>
+
+                <article class="donation-card">
+                    <div>
+                        <h2>Bitcoin</h2>
+                        <p class="muted">BTC wallet</p>
+                    </div>
+                    <code>bc1qhkgssczg3lvemv69q60hhxhqnzfwj2kap0a89f</code>
+                    <div class="form-actions">
+                        <button class="primary-button" type="button" data-copy="bc1qhkgssczg3lvemv69q60hhxhqnzfwj2kap0a89f">
+                            <i class="fa-solid fa-copy"></i>
+                            <span>Copy</span>
+                        </button>
+                        <button class="pill-button" type="button" data-open-url="https://www.coinbase.com/send" data-copy-before="bc1qhkgssczg3lvemv69q60hhxhqnzfwj2kap0a89f">
+                            <i class="fa-brands fa-bitcoin"></i>
+                            <span>Open Coinbase</span>
+                        </button>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section id="settingsView" class="view">
+            <div class="section-header">
+                <div>
+                    <h1>Settings</h1>
+                    <p id="settingsStatus" class="muted"></p>
+                </div>
+            </div>
+
+            <form id="settingsForm" class="form-panel">
+                <label>
+                    <span>Gorilla Tag folder</span>
+                    <div class="inline-input">
+                        <input id="gamePathInput" readonly>
+                        <button id="chooseGamePathButton" class="icon-button" type="button" title="Choose folder" aria-label="Choose folder">
+                            <i class="fa-solid fa-folder"></i>
+                        </button>
+                    </div>
+                </label>
+
+                <div class="status-strip">
+                    <div>
+                        <span class="status-label">Game</span>
+                        <strong id="gameFoundText">Unknown</strong>
+                    </div>
+                    <div>
+                        <span class="status-label">Loader</span>
+                        <strong id="bepInExText">Unknown</strong>
+                    </div>
+                    <div>
+                        <span class="status-label">Plugins</span>
+                        <strong id="pluginsPathText">Unknown</strong>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button class="primary-button" type="submit">
+                        <i class="fa-solid fa-floppy-disk"></i>
+                        <span>Save game folder</span>
+                    </button>
+                    <button id="installBepInExButton" class="pill-button" type="button">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Install BepInEx</span>
+                    </button>
+                    <button id="revealPluginsButton" class="pill-button" type="button">
+                        <i class="fa-solid fa-folder-open"></i>
+                        <span>Plugins</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <aside id="detailPanel" class="detail-panel" aria-hidden="true">
+        <div id="detailContent" class="detail-content"></div>
+    </aside>
+
+    <div id="authModal" class="modal-backdrop hidden" aria-hidden="true">
+        <form id="authForm" class="auth-card">
+            <button id="closeAuthButton" class="icon-button close-auth" type="button" title="Close" aria-label="Close">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="auth-brand-row">
+                <img src="logo.png" alt="ModHub">
+            </div>
+            <h2 id="authTitle">Log in to ModHub</h2>
+            <button id="googleLoginButton" class="google-button" type="button">
+                <i class="fa-brands fa-google"></i>
+                <span>Continue with Google</span>
+            </button>
+            <p id="authStatus" class="muted"></p>
+        </form>
+    </div>
+
+    <div id="confirmModal" class="modal-backdrop hidden" aria-hidden="true">
+        <section class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+            <div class="confirm-icon">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="confirm-copy">
+                <h2 id="confirmTitle">Confirm action</h2>
+                <p id="confirmMessage" class="muted"></p>
+            </div>
+            <div class="form-actions confirm-actions">
+                <button id="confirmCancelButton" class="pill-button" type="button">Cancel</button>
+                <button id="confirmAcceptButton" class="danger-button" type="button">Delete</button>
+            </div>
+        </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
