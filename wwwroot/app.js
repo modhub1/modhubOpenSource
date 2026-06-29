@@ -13,6 +13,7 @@ const state = {
     supabase: null,
     profile: null,
     profiles: new Map(),
+    followers: new Map(),
     favoriteIds: new Set(),
     followingIds: new Set(),
     notifications: [],
@@ -651,6 +652,33 @@ async function loadProfiles(ids) {
     for (const profile of data ?? []) {
         state.profiles.set(profile.id, profile);
     }
+
+    await loadFollowerCounts(uniqueIds);
+}
+
+async function loadFollowerCounts(ids) {
+    const uniqueIds = [...new Set(ids.filter(Boolean))];
+    if (!state.supabase || uniqueIds.length === 0) {
+        return;
+    }
+
+    const { data, error } = await state.supabase
+        .from("follows")
+        .select("following_id")
+        .in("following_id", uniqueIds);
+
+    if (error) {
+        return;
+    }
+
+    const counts = new Map(uniqueIds.map(id => [id, 0]));
+    for (const follow of data ?? []) {
+        counts.set(follow.following_id, (counts.get(follow.following_id) ?? 0) + 1);
+    }
+
+    for (const [id, count] of counts) {
+        state.followers.set(id, count);
+    }
 }
 
 async function ensureCurrentProfile(preferred = {}) {
@@ -715,6 +743,7 @@ async function ensureCurrentProfile(preferred = {}) {
         bio: ""
     };
     state.profiles.set(user.id, state.profile);
+    await loadFollowerCounts([user.id]);
     renderUser();
     return state.profile;
 }
@@ -969,7 +998,7 @@ function renderFollowing() {
                 ${avatarHtml(profile, "mini")}
                 <span>
                     <strong>${escapeHtml(profileName(profile))}</strong>
-                    <span class="muted">${profile.username ? `@${escapeHtml(profile.username)}` : "Creator"}</span>
+                    <span class="muted">${profile.username ? `@${escapeHtml(profile.username)}` : "Creator"} - ${followerText(profile.id)}</span>
                 </span>
             </button>
         `).join("")
@@ -1100,7 +1129,8 @@ function renderModCard(mod) {
                 <span class="creator-line">
                     ${avatarHtml(profile, "mini")}
                     <span>by </span>
-                    <button data-profile-id="${escapeAttr(mod.owner)}" type="button">${escapeHtml(profileName(profile))}</button>
+                    <span class="creator-link" data-profile-id="${escapeAttr(mod.owner)}">${escapeHtml(profileName(profile))}</span>
+                    <span>${followerText(mod.owner)}</span>
                 </span>
                 <span class="mod-description">${escapeHtml(mod.description || "No description.")}</span>
                 ${renderTags(mod.tags)}
@@ -1155,7 +1185,8 @@ function renderInstalled() {
                         <span class="creator-line">
                             ${avatarHtml(profile, "mini")}
                             <span>by </span>
-                            <button data-profile-id="${escapeAttr(match.owner)}" type="button">${escapeHtml(profileName(profile))}</button>
+                            <span class="creator-link" data-profile-id="${escapeAttr(match.owner)}">${escapeHtml(profileName(profile))}</span>
+                            <span>${followerText(match.owner)}</span>
                         </span>
                     ` : ""}
                     <span class="mod-description">${escapeHtml(item.description || match?.description || item.fileName || "Local plugin")}</span>
@@ -1242,6 +1273,7 @@ function renderDetail(mod, detail) {
                     ${avatarHtml(profile, "mini")}
                     <span>Posted by </span>
                     <button data-profile-id="${escapeAttr(mod.owner)}" type="button">${escapeHtml(profileName(profile))}</button>
+                    <span>${followerText(mod.owner)}</span>
                 </span>
             </div>
             <button class="icon-button" data-detail-action="close" type="button" title="Close" aria-label="Close">
@@ -1301,7 +1333,7 @@ function renderDetail(mod, detail) {
                 <p class="muted">${formatSafety(mod)} from ${formatNumber(mod.safety_votes_count)} users</p>
                 <div class="safety-buttons" aria-label="Safety rating">
                     ${[1, 2, 3, 4, 5].map(score => `
-                        <button class="icon-button ${state.userVote === score ? "active" : ""}" data-safety-vote="${score}" type="button" title="${score}/5" aria-label="${score}/5">
+                        <button class="icon-button ${state.userVote >= score ? "active" : ""}" data-safety-vote="${score}" type="button" title="${score}/5" aria-label="${score}/5">
                             <i class="fa-solid fa-star"></i>
                         </button>
                     `).join("")}
@@ -1453,6 +1485,11 @@ async function toggleFollow(profileId) {
     }
 
     await loadFollowing();
+    await loadFollowerCounts([profileId]);
+
+    if (state.selectedProfileId === profileId) {
+        renderProfileView(profileId);
+    }
 
     if (state.selectedMod?.owner === profileId) {
         await openMod(state.selectedMod.id);
@@ -1480,6 +1517,7 @@ async function submitSafetyVote(score) {
         return;
     }
 
+    state.userVote = score;
     await loadMods();
     await openMod(mod.id);
 }
@@ -1689,9 +1727,10 @@ function renderProfileView(userId) {
     const isOwnProfile = state.session?.user.id === userId;
     const isFollowing = state.followingIds.has(userId);
     const posts = state.mods.filter(mod => mod.owner === userId && hasModMedia(mod));
+    const followers = state.followers.get(userId) ?? 0;
 
     $("#profileTitle").textContent = isOwnProfile ? "Your Profile" : profileName(profile);
-    $("#profileSubtitle").textContent = `${posts.length} post${posts.length === 1 ? "" : "s"}`;
+    $("#profileSubtitle").textContent = `${posts.length} post${posts.length === 1 ? "" : "s"} - ${followerText(userId)}`;
 
     $("#profileContent").innerHTML = `
         <div class="profile-card">
@@ -1702,6 +1741,7 @@ function renderProfileView(userId) {
                 <p>${escapeHtml(profile.bio || "No bio yet.")}</p>
                 <div class="stat-row">
                     <span class="stat"><i class="fa-solid fa-cloud-arrow-up"></i>${formatNumber(posts.length)} posts</span>
+                    <span class="stat"><i class="fa-solid fa-users"></i>${formatNumber(followers)} followers</span>
                     <span class="stat"><i class="fa-solid fa-calendar"></i>${formatDate(profile.created_at)}</span>
                 </div>
                 ${!isOwnProfile ? `
@@ -2311,6 +2351,11 @@ function avatarHtml(profile, size = "") {
 
 function profileName(profile, fallback = "Unknown creator") {
     return profile?.display_name || profile?.username || fallback || "Unknown creator";
+}
+
+function followerText(id) {
+    const count = state.followers.get(id) ?? 0;
+    return `${formatNumber(count)} follower${count === 1 ? "" : "s"}`;
 }
 
 function defaultProfile(id) {
